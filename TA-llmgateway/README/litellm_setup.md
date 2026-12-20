@@ -36,10 +36,16 @@ implementation is provided in this add-on at:
 
     $SPLUNK_HOME/etc/apps/TA-llmgateway/README/custom_callbacks.py
 
-Edit the two constants at the top:
+Set these environment variables for the LiteLLM process:
 
-    HEC_URL   = "https://<your-splunk-host>:8088/services/collector/event"
-    HEC_TOKEN = "<your-hec-token>"
+    SPLUNK_HEC_URL=https://<your-splunk-host>:8088/services/collector/event
+    SPLUNK_HEC_TOKEN=<your-hec-token>
+
+Optional:
+
+    SPLUNK_HEC_INDEX=llmgateway            index to write to
+    SPLUNK_HEC_CA_FILE=/path/to/ca.pem     for a private or self-signed Splunk certificate
+    SPLUNK_HEC_VERIFY_TLS=false            lab only: skip the certificate check for HEC
 
 ## Step 3 - Reference the callback in config.yaml
 
@@ -97,12 +103,13 @@ Cost:   llmgateway_cost_total
 Text:   llmgateway_input_prompt, llmgateway_output_text,
         llmgateway_system_prompt, llmgateway_tool_calls
 Ident:  llmgateway_request_id, llmgateway_call_id, llmgateway_trace_id,
-        llmgateway_user, llmgateway_key_name, llmgateway_team
+        llmgateway_user, llmgateway_key_name, llmgateway_team,
+        llmgateway_session_id
+Errors: llmgateway_error_message
 Network: llmgateway_requester_ip, llmgateway_user_agent, llmgateway_route
 
 ## Notes
 
-- For self-signed Splunk certs, the reference callback disables SSL verification.
-  Remove that line in production and use a trusted cert.
+- `_time` is the start of the request. `llmgateway_input_prompt` is its newest user message.
 - The callback also writes the full LiteLLM standard_logging_object nested under
   the `standard_logging_object` field for any deeper analysis.
