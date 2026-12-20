@@ -1,4 +1,4 @@
-<dashboard version="1.1">
+<dashboard version="1.1" script="setup.js">
   <label>TA LLM Gateway - Setup</label>
   <row>
     <panel>
@@ -34,7 +34,7 @@
             <div class="f">
               <label>Bifrost logs.db Full Path</label>
               <input type="text" id="db_path" placeholder="C:\Users\username\AppData\Roaming\bifrost\logs.db"/>
-              <div class="hint">Leave blank if using PostgreSQL.</div>
+              <div class="hint">Leave blank if using PostgreSQL. The user that runs Splunk needs read access to this file.</div>
             </div>
           </div>
 
@@ -62,7 +62,8 @@
               </div>
               <div class="f">
                 <label>PG Password</label>
-                <input type="password" id="pg_password" placeholder=""/>
+                <input type="password" id="pg_password" autocomplete="new-password"/>
+                <div class="hint">Stored encrypted. Leave blank to keep the saved password.</div>
               </div>
             </div>
           </div>
@@ -73,6 +74,7 @@
               <div class="f">
                 <label>Splunk Index</label>
                 <input type="text" id="idx" value="llmgateway"/>
+                <div class="hint">The index must already exist.</div>
               </div>
               <div class="f">
                 <label>Poll Interval (seconds)</label>
@@ -82,7 +84,7 @@
             <div class="row2">
               <div class="f">
                 <label>Max Records Per Poll</label>
-                <input type="number" id="batch" value="500" min="10"/>
+                <input type="number" id="batch_size" value="500" min="10"/>
               </div>
               <div class="f">
                 <label>Input Status</label>
@@ -94,7 +96,7 @@
             </div>
           </div>
 
-          <button class="btn" id="savebtn" onclick="doSave()">Save Bifrost Configuration</button>
+          <button class="btn" id="savebtn">Save Bifrost Configuration</button>
           <div class="ok" id="ok"></div>
           <div class="err" id="err"></div>
 
@@ -102,7 +104,7 @@
           <p style="font-size:12px;color:#666;">LiteLLM pushes logs to Splunk via HTTP Event Collector (HEC) using a custom callback — there is nothing to configure on this page. Follow these steps:</p>
           <div class="sec" style="font-size:13px;line-height:1.6;">
             <b>1.</b> Create a HEC token in Splunk pointing to <code>index=llmgateway</code>, <code>sourcetype=llmgateway:litellm</code>.<br/>
-            <b>2.</b> Copy <code>custom_callbacks.py</code> from this add-on's <code>README/</code> folder into your LiteLLM working directory and set <code>HEC_URL</code> and <code>HEC_TOKEN</code> at the top.<br/>
+            <b>2.</b> Copy <code>custom_callbacks.py</code> from this add-on's <code>README/</code> folder into your LiteLLM working directory and set the <code>SPLUNK_HEC_URL</code> and <code>SPLUNK_HEC_TOKEN</code> environment variables for LiteLLM.<br/>
             <b>3.</b> Add to your LiteLLM <code>config.yaml</code>:
             <pre style="background:#f0f0f0;padding:10px;border-radius:3px;font-size:11px;">litellm_settings:
   callbacks: custom_callbacks.proxy_handler_instance</pre>
@@ -111,64 +113,6 @@
             Full instructions: <code>$SPLUNK_HOME/etc/apps/TA-llmgateway/README/litellm_setup.md</code>
           </div>
         </div>
-        <script><![CDATA[
-        require(["jquery","splunkjs/mvc/simplexml/ready!"], function($) {
-
-          $.get(Splunk.util.make_url("/splunkd/services/properties/ta_llmgateway_settings/bifrost"), function(data) {
-            var get = function(k) { return $(data).find("key[name='"+k+"']").text(); };
-            if (get("db_path"))     $("#db_path").val(get("db_path"));
-            if (get("pg_host"))     $("#pg_host").val(get("pg_host"));
-            if (get("pg_port"))     $("#pg_port").val(get("pg_port"));
-            if (get("pg_database")) $("#pg_database").val(get("pg_database"));
-            if (get("pg_user"))     $("#pg_user").val(get("pg_user"));
-            if (get("pg_password")) $("#pg_password").val(get("pg_password"));
-            if (get("index"))       $("#idx").val(get("index"));
-            if (get("interval"))    $("#ivl").val(get("interval"));
-            if (get("batch_size"))  $("#batch").val(get("batch_size"));
-          });
-
-          window.doSave = function() {
-            var db = $("#db_path").val().trim();
-            var pg = $("#pg_host").val().trim();
-            if (!db && !pg) { showErr("Enter either a SQLite db_path or a PostgreSQL host."); return; }
-
-            $("#savebtn").prop("disabled",true).text("Saving...");
-            hide();
-
-            var fk  = $("input[name='splunk_form_key']").val();
-            var hdr = {"X-Splunk-Form-Key": fk};
-            var base = Splunk.util.make_url("/splunkd/__raw/servicesNS/nobody/TA-llmgateway");
-            var data = {
-              db_path: db, pg_host: pg,
-              pg_port: $("#pg_port").val(), pg_database: $("#pg_database").val(),
-              pg_user: $("#pg_user").val(), pg_password: $("#pg_password").val(),
-              index: $("#idx").val(), interval: $("#ivl").val(), batch_size: $("#batch").val()
-            };
-
-            $.ajax({ url: base+"/configs/conf-ta_llmgateway_settings/bifrost", type:"POST", headers:hdr, data:data })
-            .fail(function() {
-              return $.ajax({ url: base+"/configs/conf-ta_llmgateway_settings", type:"POST", headers:hdr, data:$.extend({name:"bifrost"},data) });
-            })
-            .always(function() {
-              var enc = encodeURIComponent("$SPLUNK_HOME\\etc\\apps\\TA-llmgateway\\bin\\bifrost_logs.py");
-              $.ajax({
-                url: base+"/data/inputs/script/"+enc, type:"POST", headers:hdr,
-                data: { disabled: $("#disabled_flag").val(), index: $("#idx").val(), interval: $("#ivl").val() }
-              }).done(function() {
-                var backend = pg ? "PostgreSQL ("+pg+")" : "SQLite";
-                showOk("Saved. Backend: "+backend+". Events in index="+$("#idx").val()+" within "+$("#ivl").val()+"s.");
-              }).fail(function() {
-                showOk("Settings saved. Restart Splunk to apply input changes.");
-              });
-              $("#savebtn").prop("disabled",false).text("Save Configuration");
-            });
-          };
-
-          function showOk(m)  { $("#ok").html(m).show(); }
-          function showErr(m) { $("#err").html(m).show(); }
-          function hide()     { $("#ok,#err").hide(); }
-        });
-        ]]></script>
       </html>
     </panel>
   </row>

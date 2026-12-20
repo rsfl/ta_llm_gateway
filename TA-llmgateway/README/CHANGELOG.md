@@ -1,5 +1,54 @@
 # TA-llmgateway Changelog
 
+## 0.3.8 (2026-12-20)
+
+Tested on Splunk Enterprise 10.6.2. The app ID, sourcetypes and index are unchanged.
+
+### Security
+- **Removed the `/TA-llmgateway/setup` REST endpoint.** Any signed-in user, including the
+  `user` role, could use it to write arbitrary lines to `inputs.conf`. The setup page never used it
+- The PostgreSQL password is stored encrypted (`storage/passwords`) instead of in clear text
+- Only `admin` and `sc_admin` can read `ta_llmgateway_settings.conf`
+- `custom_callbacks.py` no longer turns off TLS certificate checks for the whole LiteLLM process.
+  Checks are on by default for HEC and can be turned off for HEC only
+- Bifrost's `redaction_mapping` and passthrough request and response bodies are no longer indexed
+
+### Fixed
+- **Setup page did nothing**: Splunk removes inline scripts from Simple XML. The code is now in
+  `appserver/static/setup.js`, works on Linux and Windows, and reports failures
+- **Bifrost: the newest event was indexed again on every poll**, and slow requests, requests still
+  running, and requests with the same `created_at` could be lost or stay incomplete
+- **PostgreSQL did not work on Splunk 10**: the bundled driver was built for Python 3.9 only. It is
+  replaced by pg8000 1.31.5, which is pure Python and works on Splunk 9 (Python 3.9), Splunk 10, every
+  operating system and ARM64. This also clears the AppInspect AArch64 failure
+- **`_time` was the time of indexing** for Bifrost and LiteLLM. It is now the request time. The
+  LiteLLM `timestamp` was also wrong when the LiteLLM host was not on UTC
+- Bifrost: `llmgateway_call_type` was always empty, `llmgateway_has_tools` was always true, and
+  `llmgateway_stream` was 0/1, so `llmgateway_streaming_request` never matched
+- Bifrost: prompts, responses and tool calls of Responses API requests were missing
+- Fields no longer contain the text `null`
+- Non-English prompts are indexed as readable text instead of `\uXXXX`
+- `llmgateway_provider_type` was never added to events. A lookup that pointed to a missing file is gone
+- `llmgateway_ollama` now also matches the provider `ollama_chat`
+
+### Changed
+- **`llmgateway_input_prompt` is now the newest user message of a request, not the first.** Requests
+  repeat the whole conversation, so later prompts of a chat were never visible
+- `custom_callbacks.py` reads its settings from environment variables and no longer blocks LiteLLM
+- New fields: `llmgateway_error_message`, `llmgateway_session_id`, and for Bifrost
+  `llmgateway_requester_ip` and `llmgateway_user_agent`
+- LiteLLM events carry the same `llm`, `gateway`, `error` and `tool-call` tags as Bifrost events
+- `sc_admin` has write access
+- Added the MIT license
+- The Bifrost checkpoint moved to `$SPLUNK_HOME/var/lib/splunk/modinputs/ta_llmgateway`. The old one
+  is picked up once, so history is not collected again
+
+### Upgrade notes
+- Save the setup page once, and replace `custom_callbacks.py` on the LiteLLM host
+- Events indexed by 0.3.7 keep their old `_time` and their duplicates
+- Splunk leaves old files in `bin/` on upgrade. `setup_handler.py`, `linux_x86_64` and `windows_x86_64`
+  are unused and can be deleted
+
 ## 0.3.7
 
 **Fixed:** `llmgateway_finish_reason` was never populated for `sourcetype=llmgateway:bifrost`.
