@@ -3,7 +3,7 @@
 Splunk add-on for LLM gateway traffic. It collects and normalizes requests from **Bifrost** and **LiteLLM** into one set of `llmgateway_*` fields for observability, security detection and auditing.
 
 **Version:** 0.3.8 (2026-12-20)
-**Compatibility:** Tested on Splunk Enterprise 10.6.2. Vetted for Splunk Cloud with AppInspect only, not run on a live Splunk Cloud stack. The PostgreSQL backend was also run under Splunk's Python 3.9, the version Splunk 9 uses, but not on a Splunk 9 server.
+**Compatibility:** Tested on Splunk Enterprise 10.6.2. Vetted for Splunk Cloud with AppInspect only, not run on a live Splunk Cloud stack. The PostgreSQL backend needs Splunk's Python 3.9 or later, which is the default from Splunk 9.3 on. It was also run under Splunk's Python 3.9, but not on a Splunk 9 server.
 **License:** MIT. The bundled PostgreSQL driver (pg8000 and its dependencies, in `bin/lib`) keeps its own MIT, MIT-0, BSD and Apache licenses.
 **Author:** Rod Soto
 
@@ -16,8 +16,28 @@ Splunk add-on for LLM gateway traffic. It collects and normalizes requests from 
 
 1. Create the index `llmgateway` (the add-on does not create it).
 2. Install the package with **Apps > Manage Apps > Install app from file** and restart Splunk. Install it on the indexers or heavy forwarder that parse the data, and on the search heads.
-3. **Bifrost:** open **TA LLM Gateway > Setup** as an admin on the host that can reach the log store, fill in SQLite or PostgreSQL, and save. SQLite: the user that runs Splunk needs read access to `logs.db` and to its `-wal` and `-shm` files. PostgreSQL: a user with `SELECT` on the `logs` table is enough.
+3. **Bifrost:** open **TA LLM Gateway > Setup** as an admin on the host that can reach the log store, fill in SQLite or PostgreSQL, set **Input Status** to **Enabled**, and save. SQLite: the user that runs Splunk needs read access to `logs.db` and to its `-wal` and `-shm` files. PostgreSQL: a user with `SELECT` on the `logs` table is enough.
 4. **LiteLLM:** follow [README/litellm_setup.md](TA-llmgateway/README/litellm_setup.md).
+
+## Screenshots
+
+Splunk Enterprise 10.6.2 with made-up sample data.
+
+**Setup page**
+
+<img src="docs/screenshots/setup.png" alt="Setup page with the SQLite, PostgreSQL and collection settings, after a successful save" width="720">
+
+**Requests, tokens and cost by gateway, provider and model**
+
+![Search results: one row per gateway, provider and model with request count, tokens and cost](docs/screenshots/usage.png)
+
+**Prompt injection attempts across both gateways**
+
+![Search results: prompts that contain "ignore previous instructions", with user, client IP, model and response](docs/screenshots/prompt-injection.png)
+
+**Errors by gateway and model**
+
+![Search results: error messages with a count for each gateway and model](docs/screenshots/errors.png)
 
 ## Fields
 
@@ -68,4 +88,4 @@ A Bifrost request that is written to the log store more than 10 minutes after it
 
 ## Upgrade from 0.3.7
 
-See [README/CHANGELOG.md](TA-llmgateway/README/CHANGELOG.md). Open the setup page and save once: it enables the input and moves a plain-text PostgreSQL password to encrypted storage. Replace your copy of `custom_callbacks.py` on the LiteLLM host.
+See [README/CHANGELOG.md](TA-llmgateway/README/CHANGELOG.md). Open the setup page, check that **Input Status** is **Enabled**, and save once. This also moves a plain-text PostgreSQL password to encrypted storage. Replace your copy of `custom_callbacks.py` on the LiteLLM host.
