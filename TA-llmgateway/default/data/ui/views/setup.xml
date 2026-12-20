@@ -1,0 +1,175 @@
+<dashboard version="1.1">
+  <label>TA LLM Gateway - Setup</label>
+  <row>
+    <panel>
+      <html>
+        <style>
+          .sw { max-width:640px; margin:24px auto; font-family:Arial,sans-serif; }
+          .sw h2 { border-bottom:2px solid #65A637; padding-bottom:8px; margin-top:0; }
+          .sw p  { font-size:13px; color:#555; }
+          .sec   { background:#f9f9f9; border:1px solid #e0e0e0; border-radius:4px; padding:20px 24px; margin-bottom:16px; }
+          .sec h3 { margin-top:0; font-size:14px; color:#333; border-bottom:1px solid #ddd; padding-bottom:6px; }
+          .f     { margin-bottom:14px; }
+          .f label { display:block; font-weight:bold; font-size:13px; margin-bottom:4px; }
+          .f input, .f select { width:100%; padding:8px; border:1px solid #ccc; border-radius:3px; font-size:13px; box-sizing:border-box; }
+          .f .hint { font-size:11px; color:#888; margin-top:3px; }
+          .btn  { background:#65A637; color:#fff; border:none; padding:10px 28px; border-radius:3px; font-size:14px; cursor:pointer; margin-top:6px; }
+          .btn:hover { background:#4e8a28; }
+          .btn:disabled { background:#aaa; }
+          .ok  { margin-top:12px; padding:10px; background:#dff0d8; color:#3c763d; border-radius:3px; display:none; font-size:13px; }
+          .err { margin-top:12px; padding:10px; background:#f2dede; color:#a94442; border-radius:3px; display:none; font-size:13px; }
+          .row2 { display:flex; gap:12px; }
+          .row2 .f { flex:1; }
+        </style>
+        <div class="sw">
+          <h2>LLM Gateway Setup</h2>
+          <p>This add-on collects telemetry from two gateways into <code>index=llmgateway</code>:
+             <b>Bifrost</b> (configured below) and <b>LiteLLM</b> (configured on the LiteLLM side — see the LiteLLM section at the bottom).</p>
+
+          <h3 style="margin-top:20px;border-bottom:2px solid #65A637;padding-bottom:6px;">Bifrost Gateway</h3>
+          <p style="font-size:12px;color:#666;">Bifrost stores logs in a local database. This add-on reads it directly. Choose SQLite or PostgreSQL below.</p>
+
+          <div class="sec">
+            <h3>SQLite Backend</h3>
+            <div class="f">
+              <label>Bifrost logs.db Full Path</label>
+              <input type="text" id="db_path" placeholder="C:\Users\username\AppData\Roaming\bifrost\logs.db"/>
+              <div class="hint">Leave blank if using PostgreSQL.</div>
+            </div>
+          </div>
+
+          <div class="sec">
+            <h3>PostgreSQL Backend</h3>
+            <div class="row2">
+              <div class="f">
+                <label>PG Host</label>
+                <input type="text" id="pg_host" placeholder="localhost"/>
+                <div class="hint">Leave blank to use SQLite instead.</div>
+              </div>
+              <div class="f">
+                <label>PG Port</label>
+                <input type="number" id="pg_port" value="5432"/>
+              </div>
+            </div>
+            <div class="f">
+              <label>PG Database</label>
+              <input type="text" id="pg_database" value="bifrost"/>
+            </div>
+            <div class="row2">
+              <div class="f">
+                <label>PG User</label>
+                <input type="text" id="pg_user" placeholder="bifrost"/>
+              </div>
+              <div class="f">
+                <label>PG Password</label>
+                <input type="password" id="pg_password" placeholder=""/>
+              </div>
+            </div>
+          </div>
+
+          <div class="sec">
+            <h3>Collection Settings</h3>
+            <div class="row2">
+              <div class="f">
+                <label>Splunk Index</label>
+                <input type="text" id="idx" value="llmgateway"/>
+              </div>
+              <div class="f">
+                <label>Poll Interval (seconds)</label>
+                <input type="number" id="ivl" value="30" min="10"/>
+              </div>
+            </div>
+            <div class="row2">
+              <div class="f">
+                <label>Max Records Per Poll</label>
+                <input type="number" id="batch" value="500" min="10"/>
+              </div>
+              <div class="f">
+                <label>Input Status</label>
+                <select id="disabled_flag">
+                  <option value="false">Enabled</option>
+                  <option value="true">Disabled</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <button class="btn" id="savebtn" onclick="doSave()">Save Bifrost Configuration</button>
+          <div class="ok" id="ok"></div>
+          <div class="err" id="err"></div>
+
+          <h3 style="margin-top:32px;border-bottom:2px solid #65A637;padding-bottom:6px;">LiteLLM Gateway</h3>
+          <p style="font-size:12px;color:#666;">LiteLLM pushes logs to Splunk via HTTP Event Collector (HEC) using a custom callback — there is nothing to configure on this page. Follow these steps:</p>
+          <div class="sec" style="font-size:13px;line-height:1.6;">
+            <b>1.</b> Create a HEC token in Splunk pointing to <code>index=llmgateway</code>, <code>sourcetype=llmgateway:litellm</code>.<br/>
+            <b>2.</b> Copy <code>custom_callbacks.py</code> from this add-on's <code>README/</code> folder into your LiteLLM working directory and set <code>HEC_URL</code> and <code>HEC_TOKEN</code> at the top.<br/>
+            <b>3.</b> Add to your LiteLLM <code>config.yaml</code>:
+            <pre style="background:#f0f0f0;padding:10px;border-radius:3px;font-size:11px;">litellm_settings:
+  callbacks: custom_callbacks.proxy_handler_instance</pre>
+            <b>4.</b> Start LiteLLM from the directory containing <code>custom_callbacks.py</code>.<br/>
+            <br/>
+            Full instructions: <code>$SPLUNK_HOME/etc/apps/TA-llmgateway/README/litellm_setup.md</code>
+          </div>
+        </div>
+        <script><![CDATA[
+        require(["jquery","splunkjs/mvc/simplexml/ready!"], function($) {
+
+          $.get(Splunk.util.make_url("/splunkd/services/properties/ta_llmgateway_settings/bifrost"), function(data) {
+            var get = function(k) { return $(data).find("key[name='"+k+"']").text(); };
+            if (get("db_path"))     $("#db_path").val(get("db_path"));
+            if (get("pg_host"))     $("#pg_host").val(get("pg_host"));
+            if (get("pg_port"))     $("#pg_port").val(get("pg_port"));
+            if (get("pg_database")) $("#pg_database").val(get("pg_database"));
+            if (get("pg_user"))     $("#pg_user").val(get("pg_user"));
+            if (get("pg_password")) $("#pg_password").val(get("pg_password"));
+            if (get("index"))       $("#idx").val(get("index"));
+            if (get("interval"))    $("#ivl").val(get("interval"));
+            if (get("batch_size"))  $("#batch").val(get("batch_size"));
+          });
+
+          window.doSave = function() {
+            var db = $("#db_path").val().trim();
+            var pg = $("#pg_host").val().trim();
+            if (!db && !pg) { showErr("Enter either a SQLite db_path or a PostgreSQL host."); return; }
+
+            $("#savebtn").prop("disabled",true).text("Saving...");
+            hide();
+
+            var fk  = $("input[name='splunk_form_key']").val();
+            var hdr = {"X-Splunk-Form-Key": fk};
+            var base = Splunk.util.make_url("/splunkd/__raw/servicesNS/nobody/TA-llmgateway");
+            var data = {
+              db_path: db, pg_host: pg,
+              pg_port: $("#pg_port").val(), pg_database: $("#pg_database").val(),
+              pg_user: $("#pg_user").val(), pg_password: $("#pg_password").val(),
+              index: $("#idx").val(), interval: $("#ivl").val(), batch_size: $("#batch").val()
+            };
+
+            $.ajax({ url: base+"/configs/conf-ta_llmgateway_settings/bifrost", type:"POST", headers:hdr, data:data })
+            .fail(function() {
+              return $.ajax({ url: base+"/configs/conf-ta_llmgateway_settings", type:"POST", headers:hdr, data:$.extend({name:"bifrost"},data) });
+            })
+            .always(function() {
+              var enc = encodeURIComponent("$SPLUNK_HOME\\etc\\apps\\TA-llmgateway\\bin\\bifrost_logs.py");
+              $.ajax({
+                url: base+"/data/inputs/script/"+enc, type:"POST", headers:hdr,
+                data: { disabled: $("#disabled_flag").val(), index: $("#idx").val(), interval: $("#ivl").val() }
+              }).done(function() {
+                var backend = pg ? "PostgreSQL ("+pg+")" : "SQLite";
+                showOk("Saved. Backend: "+backend+". Events in index="+$("#idx").val()+" within "+$("#ivl").val()+"s.");
+              }).fail(function() {
+                showOk("Settings saved. Restart Splunk to apply input changes.");
+              });
+              $("#savebtn").prop("disabled",false).text("Save Configuration");
+            });
+          };
+
+          function showOk(m)  { $("#ok").html(m).show(); }
+          function showErr(m) { $("#err").html(m).show(); }
+          function hide()     { $("#ok,#err").hide(); }
+        });
+        ]]></script>
+      </html>
+    </panel>
+  </row>
+</dashboard>
